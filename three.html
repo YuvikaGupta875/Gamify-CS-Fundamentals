@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cake Worlds</title>
+
+<!-- D3 v7 -->
+<script src="https://unpkg.com/d3@7"></script>
+
+<style>
+  :root{
+    --bg:#0b0f16;
+    --panel:#121826cc;
+    --muted:#8a94a6;
+    --text:#e6eefb;
+    --chip:#223044;
+    --chipActive:#2f80ed;
+    --green:#22c55e;
+    --border:#2b3446;
+    --tooltip:#0d1117;
+
+    --node:#3b82f6;
+    --nodeDone:#22c55e;
+    --nodeStroke:#2b3446;
+  }
+
+  body.theme-light{
+    --bg:#f7f8fb;
+    --panel:#ffffffcc;
+    --muted:#5d6b82;
+    --text:#1d2433;
+    --chip:#f0f3f9;
+    --chipActive:#2563eb;
+    --green:#22c55e;
+    --border:#d8e0ee;
+    --tooltip:#ffffff;
+    --node:#3b82f6;
+    --nodeDone:#22c55e;
+    --nodeStroke:#c9d5ea;
+  }
+
+  html,body{ margin:0; height:100%; background:var(--bg); color:var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial;
+    overflow:hidden; }
+
+  #bg,#fg{ position:fixed; inset:0; width:100%; height:100%; display:block; }
+
+  .panel{
+    position:fixed; top:12px; left:12px; z-index:5;
+    background:var(--panel); backdrop-filter: blur(8px);
+    border:1px solid var(--border); border-radius:12px; padding:10px 12px;
+    max-width:min(92vw, 1180px); box-shadow: 0 10px 30px rgba(0,0,0,.15);
+  }
+  .row{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .row + .row{ margin-top:8px; }
+  .chip,.btn{
+    border:1px solid var(--border); background:var(--chip); color:var(--text);
+    padding:6px 10px; border-radius:999px; font-size:13px; line-height:1; cursor:pointer; user-select:none;
+    transition: transform .04s ease, background .2s ease, border-color .2s ease; white-space:nowrap;
+  }
+  .chip:hover,.btn:hover{ transform: translateY(-1px); }
+  .chip.active{ background:var(--chipActive); color:#fff; border-color:#2b6ad6; }
+  .stat{ display:flex; align-items:center; gap:10px; padding:4px 8px; border:1px dashed var(--border);
+    border-radius:999px; font-size:13px; color:var(--muted); }
+  .ring{ width:28px; height:28px; display:inline-block; }
+
+  .tooltip{
+    position:fixed; pointer-events:none; background:var(--tooltip); color:var(--text); font-size:12px;
+    padding:6px 8px; border:1px solid var(--border); border-radius:6px; box-shadow: 0 10px 20px rgba(0,0,0,.12);
+    z-index:4; opacity:0; transform: translateY(-6px); transition: opacity .12s ease, transform .12s ease;
+    max-width:52ch; white-space:nowrap;
+  }
+
+  .modal{ position:fixed; inset:0; display:none; place-items:center; background: rgba(0,0,0,.24); z-index:10; }
+  .modal.open{ display:grid; }
+  .card{ width:min(760px, 92vw); background:var(--panel); border:1px solid var(--border);
+    border-radius:12px; padding:16px; box-shadow: 0 20px 40px rgba(0,0,0,.18); }
+  .card h3{ margin:0 0 10px 0; font-size:18px; color:var(--text); }
+  .card .hint{ color:var(--muted); font-size:12px; margin-bottom:8px; }
+  textarea{ width:100%; height:200px; resize:vertical; background:var(--chip); color:var(--text);
+    border:1px solid var(--border); border-radius:10px; padding:10px; outline:none; }
+  .grid{ display:grid; grid-template-columns: repeat(3,1fr); gap:8px; margin-top:8px; }
+  .grid .field{ display:flex; flex-direction:column; gap:6px; font-size:12px; color:var(--muted); }
+  input,select{ background:var(--chip); color:var(--text); border:1px solid var(--border); border-radius:999px; padding:6px 10px; outline:none; }
+  .actions{ display:flex; justify-content:flex-end; gap:8px; margin-top:12px; }
+
+  .hintBubble{ position:fixed; bottom:14px; left:50%; transform:translateX(-50%);
+    font-size:12px; color:var(--muted); background:#0e1628cc; border:1px dashed var(--border);
+    border-radius:999px; padding:6px 10px; z-index:3; }
+
+  .warn{ position:fixed; right:12px; top:12px; z-index:20; background:#5a2; color:#fff; padding:8px 10px;
+    border-radius:8px; border:1px solid #7c4; box-shadow: 0 10px 24px rgba(0,0,0,.2); display:none; }
+  .warn.show{ display:block; }
+
+  .confetti{ position:fixed; left:0; top:0; width:100%; height:100%; pointer-events:none; overflow:hidden; z-index:9; }
+  .confetti i{ position:absolute; width:8px; height:12px; background:var(--accent,#9b59b6);
+    top:-12px; animation: fall 1200ms linear forwards; transform: rotate(0deg); }
+  @keyframes fall{ to{ transform: translateY(110vh) rotate(360deg); opacity:.9; } }
+
+  .label{ font-size:11px; fill:var(--text); text-anchor:middle; pointer-events:none; }
+  .label.muted{ fill:var(--muted); opacity:.85; }
+  .node circle{ transition: filter .2s ease; }
+  .node:hover circle{ filter: drop-shadow(0 0 8px rgba(80,160,255,.4)); }
+  .chip:focus-visible,.btn:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{
+    outline:2px solid #2f80ed; outline-offset:2px;
+  }
+</style>
+</head>
+
+<body class="theme-light">
+  <svg id="bg" role="img" aria-label="Cake world background"></svg>
+  <svg id="fg" role="img" aria-label="Floating bubbles"></svg>
+
+  <div class="panel" id="panel" aria-label="Controls">
+    <div class="row">
+      <span class="btn" id="surpriseBtn" title="Open a random unsolved in this topic (S)">Surprise Me 💥</span>
+      <span class="btn" id="addBtn" title="Add or import items (A)">Add / Import ➕</span>
+      <span class="btn" id="exportBtn" title="Export all as JSON">Export ⬇</span>
+      <span class="btn" id="recenterBtn" title="Restart simulation (R)">Recenter 🧭</span>
+
+      <span class="stat" id="stats">
+        <svg class="ring" viewBox="0 0 36 36" aria-hidden="true">
+          <circle cx="18" cy="18" r="15.5" fill="none" stroke="rgba(0,0,0,.08)" stroke-width="3" />
+          <!-- progress ring normalized to 100 via pathLength -->
+          <circle id="ringProg" cx="18" cy="18" r="15.5" fill="none"
+                  stroke="var(--green)" stroke-linecap="round" stroke-width="3"
+                  pathLength="100" stroke-dasharray="0 100"
+                  transform="rotate(-90 18 18)"/>
+        </svg>
+        <span id="statText">0/0 done • All</span>
+      </span>
+
+      <span style="font-size:10px;color:var(--muted)">Cake Worlds</span>
+    </div>
+    <div class="row" id="topicsRow" aria-label="Topics"></div>
+  </div>
+
+  <div class="tooltip" id="tooltip" role="tooltip" aria-hidden="true" aria-live="polite"></div>
+
+  <div class="modal" id="importModal" aria-hidden="true" role="dialog" aria-label="Import problems">
+    <div class="card">
+      <h3>Add / Import Items</h3>
+      <div class="hint">One per line. Formats:
+        <code>URL</code> • <code>URL;World</code> • <code>Title;URL;World;Difficulty</code>
+      </div>
+      <textarea id="importText" placeholder="https://example.com/article&#10;Intro to OS;https://...;OS;Easy"></textarea>
+      <div class="grid">
+        <div class="field">
+          <label for="defaultTopic">Default World (optional)</label>
+          <input id="defaultTopic" list="topicList" placeholder="e.g., OS" />
+          <datalist id="topicList"></datalist>
+        </div>
+        <div class="field">
+          <label for="defaultDiff">Default Difficulty (optional)</label>
+          <select id="defaultDiff">
+            <option value="">—</option><option>Easy</option><option>Medium</option><option>Hard</option>
+          </select>
+        </div>
+        <div class="field"><label>&nbsp;</label><div class="hint">Duplicates by <em>link</em> are ignored.</div></div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="cancelImport">Cancel</button>
+        <button class="btn" id="confirmImport">Add / Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="confetti" id="confetti" aria-hidden="true"></div>
+  <div class="hintBubble" id="emptyHint" style="display:none">No items yet. Try “Add / Import ➕”.</div>
+  <div class="warn" id="warn">⚠ D3 failed to load — bubbles won’t render.</div>
+
+<script>
+(function(){
+  const warn = document.getElementById('warn');
+  if(!window.d3){ warn.classList.add('show'); return; }
+  const REDUCE_MOTION = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /*** DOM handles ***/
+  const svgBG = d3.select('#bg'), svgFG = d3.select('#fg');
+  const tooltip = document.getElementById('tooltip');
+  const confettiRoot = document.getElementById('confetti');
+  const emptyHint = document.getElementById('emptyHint');
+
+  /*** Storage ***/
+  // bump key to wipe old DSA seed
+  const LS_KEY = 'cakeWorlds_v2';
+  const uid = ()=>'id_'+Math.random().toString(36).slice(2,9);
+  const saveData = d=>{ try{ localStorage.setItem(LS_KEY, JSON.stringify(d)); }catch(e){ console.warn(e); } };
+
+  function loadData(){
+    const raw = localStorage.getItem(LS_KEY);
+    if(raw){ try{ return JSON.parse(raw).map(d=>({...d, diff:d.diff||'Unknown'})); }catch{} }
+
+    const seed = [
+      /* ---------- OS ---------- */
+      {id:uid(), title:"OS – Revision Notes", link:"https://chatgpt.com/share/68b97cf1-4410-8006-a947-60c866209b31", topic:"OS", diff:"Easy", done:false},
+      {id:uid(), title:"OS – In-Depth (GFG)", link:"https://www.geeksforgeeks.org/operating-systems/operating-systems/", topic:"OS", diff:"Medium", done:false},
+      {id:uid(), title:"OS – Cheatsheet (GFG LNM)", link:"https://www.geeksforgeeks.org/operating-systems/last-minute-notes-operating-systems/", topic:"OS", diff:"Easy", done:false},
+      {id:uid(), title:"OS – Interview Questions (GFG)", link:"https://www.geeksforgeeks.org/operating-systems/operating-systems-interview-questions/", topic:"OS", diff:"Medium", done:false},
+
+      /* ---------- OOPs ---------- */
+      {id:uid(), title:"OOPs – Notes/Guide", link:"https://chatgpt.com/share/68b154c0-cc48-8006-9a91-02efdb9d592b", topic:"OOPs", diff:"Medium", done:false},
+      {id:uid(), title:"OOPs – Extended (GFG C++)", link:"https://www.geeksforgeeks.org/cpp/object-oriented-programming-in-cpp/", topic:"OOPs", diff:"Medium", done:false},
+      {id:uid(), title:"OOPs – Cheatsheet (GitHub)", link:"https://github.com/vineethm1627/OOP", topic:"OOPs", diff:"Easy", done:false},
+      {id:uid(), title:"OOPs – Interview (GFG)", link:"https://www.geeksforgeeks.org/interview-prep/oops-interview-questions/", topic:"OOPs", diff:"Medium", done:false},
+
+      /* ---------- DBMS ---------- */
+      {id:uid(), title:"DBMS – Notes/Guide", link:"https://chatgpt.com/share/68b1fd80-81b0-8006-9af7-be41eba81ff5", topic:"DBMS", diff:"Medium", done:false},
+      {id:uid(), title:"DBMS – Extended (GFG)", link:"https://www.geeksforgeeks.org/dbms/dbms/", topic:"DBMS", diff:"Medium", done:false},
+      {id:uid(), title:"DBMS – Cheatsheet (GFG LNM)", link:"https://www.geeksforgeeks.org/dbms/last-minute-notes-dbms/", topic:"DBMS", diff:"Easy", done:false},
+      {id:uid(), title:"DBMS – Interview Questions (GFG)", link:"https://www.geeksforgeeks.org/dbms/commonly-asked-dbms-interview-questions/", topic:"DBMS", diff:"Medium", done:false},
+
+      /* ---------- System Design ---------- */
+      {id:uid(), title:"System Design – Notes/Guide", link:"https://chatgpt.com/share/68b9b6f8-08a0-8006-a72c-9215c198df2a", topic:"System Design", diff:"Medium", done:false},
+      {id:uid(), title:"System Design – Extended (GFG)", link:"https://www.geeksforgeeks.org/system-design/system-design-tutorial/", topic:"System Design", diff:"Medium", done:false},
+      {id:uid(), title:"System Design – Interview (GFG)", link:"https://www.geeksforgeeks.org/system-design/top-10-system-design-interview-questions-and-answers/", topic:"System Design", diff:"Medium", done:false},
+      {id:uid(), title:"System Design – Cheatsheet (Gist)", link:"https://gist.github.com/vasanthk/485d1c25737e8e72759f", topic:"System Design", diff:"Easy", done:false},
+
+      /* ---------- SDLC ---------- */
+      {id:uid(), title:"SDLC – Notes/Guide", link:"https://chatgpt.com/share/68b9b7ba-da10-8006-b345-b0e3fe4129e6", topic:"SDLC", diff:"Easy", done:false},
+
+      /* ---------- Cloud Computing ---------- */
+      {id:uid(), title:"Cloud Computing – Notes/Guide", link:"https://chatgpt.com/share/68b9b886-3624-8006-a55b-a9f89b903780", topic:"Cloud Computing", diff:"Medium", done:false},
+
+      /* ---------- Computer Networks ---------- */
+      {id:uid(), title:"CN – Notes/Guide", link:"https://chatgpt.com/share/68f38454-98c4-8006-957a-75fc4db35974", topic:"CN", diff:"Medium", done:false},
+
+      /* ---------- Quantum Computing ---------- */
+      // kept as a world placeholder (add links later if you want)
+
+      /* ---------- HR & Puzzles ---------- */
+      {id:uid(), title:"Puzzles (GFG)", link:"https://www.geeksforgeeks.org/aptitude/puzzles/", topic:"HR & Puzzles", diff:"Easy", done:false},
+      {id:uid(), title:"Number Puzzles (IndiaBix)", link:"https://www.indiabix.com/puzzles/number-puzzles/", topic:"HR & Puzzles", diff:"Easy", done:false},
+
+      /* ---------- SQL ---------- */
+      {id:uid(), title:"SQL – Tutorial (GFG)", link:"https://www.geeksforgeeks.org/sql/sql-tutorial/", topic:"SQL", diff:"Easy", done:false},
+      {id:uid(), title:"SQL – Interview (GFG)", link:"https://www.geeksforgeeks.org/sql/sql-interview-questions/", topic:"SQL", diff:"Medium", done:false},
+      {id:uid(), title:"SQL – Cheatsheet (GFG)", link:"https://www.geeksforgeeks.org/sql/sql-cheat-sheet/", topic:"SQL", diff:"Easy", done:false},
+
+      /* ---------- Machine Learning ---------- */
+      {id:uid(), title:"ML – Tutorial (GFG)", link:"https://www.geeksforgeeks.org/machine-learning/machine-learning/", topic:"Machine Learning", diff:"Medium", done:false},
+
+      /* ---------- Deep Learning ---------- */
+      {id:uid(), title:"DL – Intro (GFG)", link:"https://www.geeksforgeeks.org/deep-learning/introduction-deep-learning/", topic:"Deep Learning", diff:"Medium", done:false},
+
+      /* ---------- Computer Vision ---------- */
+      {id:uid(), title:"Computer Vision – Intro (GFG / OpenCV)", link:"https://www.geeksforgeeks.org/computer-vision/computer-vision/", topic:"Computer Vision", diff:"Medium", done:false},
+
+      /* ---------- NLP ---------- */
+      {id:uid(), title:"NLP – Tutorial (GFG)", link:"https://www.geeksforgeeks.org/nlp/natural-language-processing-nlp-tutorial/", topic:"NLP", diff:"Medium", done:false},
+
+      /* ---------- Advanced AI ---------- */
+      {id:uid(), title:"Agentic AI – Tutorial (GFG)", link:"https://www.geeksforgeeks.org/artificial-intelligence/agentic-ai-tutorial/", topic:"Advanced AI", diff:"Medium", done:false},
+    ];
+    saveData(seed); return seed;
+  }
+  let data = loadData();
+
+  /*** Worlds ***/
+  const CANON_TOPICS = [
+    "All",
+    "OS",
+    "OOPs",
+    "DBMS",
+    "System Design",
+    "SDLC",
+    "Cloud Computing",
+    "CN",
+    "Quantum Computing",
+    "HR & Puzzles",
+    "SQL",
+    "Machine Learning",
+    "Deep Learning",
+    "Computer Vision",
+    "NLP",
+    "Advanced AI"
+  ];
+  const topicsRow = document.getElementById('topicsRow');
+  let topics = Array.from(new Set(["All", ...CANON_TOPICS, ...data.map(d=>d.topic)]));
+  let currentTopic = "OS"; // start on OS cake world
+
+  /*** Sizes + timers ***/
+  const size = ()=>({w:innerWidth,h:innerHeight});
+  let activeTimers=[]; const clearTimers=()=>{ for(const t of activeTimers){t?.stop?.()} activeTimers=[]; };
+  const clearBG=()=>{ clearTimers(); svgBG.selectAll("*").remove(); };
+
+  /*** Helpers ***/
+  const t = (x,y)=>`translate(${x},${y})`;
+  function drawGradient(defs,id,stops,horizontal=false){
+    const g = defs.append('linearGradient').attr('id',id)
+      .attr('x1','0%').attr('y1','0%').attr('x2',horizontal?'100%':'0%').attr('y2',horizontal?'0%':'100%');
+    stops.forEach(s=> g.append('stop').attr('offset',s.offset).attr('stop-color',s.color).attr('stop-opacity',s.opacity==null?1:s.opacity));
+    return `url(#${id})`;
+  }
+
+  /*** Cake palettes ***/
+  const CAKE_THEMES = {
+    strawberry: { sky:['#ffdff6','#f7f0ff','#cfe8ff'], sun:'#fff4b1', hills:['#b7f0c0','#9ee7ff','#ffc0e6'], path:'#ffcc7a', pathStroke:'#f3a744', frosting:'#ff9bd7', house:'#ffe9cc', lab:'#d7f1ff', node:'#ff7ab6', nodeDone:'#5bd876' },
+    blueberry:  { sky:['#e5e9ff','#f1f3ff','#d9f1ff'], sun:'#fff4c4', hills:['#c2f5ff','#cbd7ff','#e5c2ff'], path:'#ffd07a', pathStroke:'#efb24a', frosting:'#b5a6ff', house:'#e8f0ff', lab:'#cfe6ff', node:'#7aa5ff', nodeDone:'#4bd18a' },
+    mint:       { sky:['#eafff6','#f5fffb','#dcf7ff'], sun:'#fff7c7', hills:['#bff6e8','#c0efff','#f6caff'], path:'#ffe08a', pathStroke:'#ebb24b', frosting:'#9df2cf', house:'#f3fff8', lab:'#e3fff7', node:'#57e3b1', nodeDone:'#6ddc6d' },
+    grape:      { sky:['#ffe7ff','#f7eaff','#e4d6ff'], sun:'#fff1b5', hills:['#c9e6ff','#e6c2ff','#ffc7f2'], path:'#ffd27d', pathStroke:'#e8aa4a', frosting:'#d3a6ff', house:'#fff1ff', lab:'#dfe3ff', node:'#b679ff', nodeDone:'#54d892' },
+    banana:     { sky:['#fff6d7','#fff7eb','#e9fbff'], sun:'#fff190', hills:['#c7f7d4','#e1f4ff','#ffe1b0'], path:'#ffd67b', pathStroke:'#e9b34a', frosting:'#ffe08d', house:'#fff1d0', lab:'#fff5d8', node:'#ffb84a', nodeDone:'#52d67e' }
+  };
+
+  /*** Topic → theme map ***/
+  const TOPIC_THEMES = {
+    "All":"strawberry",
+    "OS":"strawberry",
+    "OOPs":"blueberry",
+    "DBMS":"mint",
+    "System Design":"grape",
+    "SDLC":"banana",
+    "Cloud Computing":"blueberry",
+    "CN":"grape",
+    "Quantum Computing":"mint",
+    "HR & Puzzles":"banana",
+    "SQL":"strawberry",
+    "Machine Learning":"mint",
+    "Deep Learning":"grape",
+    "Computer Vision":"blueberry",
+    "NLP":"banana",
+    "Advanced AI":"grape"
+  };
+
+  /*** Cake world ***/
+  function worldCakeLand(theme='strawberry'){
+    clearBG();
+    const pal = CAKE_THEMES[theme] || CAKE_THEMES.strawberry;
+    document.documentElement.style.setProperty('--node', pal.node);
+    document.documentElement.style.setProperty('--nodeDone', pal.nodeDone);
+    const {w,h}=size(); const defs=svgBG.append('defs');
+
+    // Sky
+    const sky = drawGradient(defs,'cakeSky',[
+      {offset:'0%',color:pal.sky[0]},{offset:'60%',color:pal.sky[1]},{offset:'100%',color:pal.sky[2]}
+    ]);
+    svgBG.append('rect').attr('width',w).attr('height',h).attr('fill',sky);
+
+    // Sun + rays
+    const sunGrad = defs.append('radialGradient').attr('id','cakeSun');
+    sunGrad.append('stop').attr('offset','0%').attr('stop-color',pal.sun);
+    sunGrad.append('stop').attr('offset','100%').attr('stop-color',pal.sun).attr('stop-opacity',0);
+    const cx=w*0.52, cy=h*0.30, r=Math.min(w,h)*0.22;
+    svgBG.append('circle').attr('cx',cx).attr('cy',cy).attr('r',r).attr('fill','url(#cakeSun)').attr('opacity',0.95);
+    const rays = svgBG.append('g').attr('opacity',0.55);
+    for(let a=0; a<360; a+=12){
+      const len=h*0.95;
+      const x1=cx+Math.cos((a-2)*Math.PI/180)*r, y1=cy+Math.sin((a-2)*Math.PI/180)*r;
+      const x2=cx+Math.cos((a+2)*Math.PI/180)*r, y2=cy+Math.sin((a+2)*Math.PI/180)*r;
+      const x3=cx+Math.cos(a*Math.PI/180)*len, y3=cy+Math.sin(a*Math.PI/180)*len;
+      rays.append('polygon').attr('points',`${x1},${y1} ${x2},${y2} ${x3},${y3}`).attr('fill',pal.sun).attr('opacity',0.28);
+    }
+
+    // Clouds
+    const clouds=[]; const mkCloud=(x,y,s)=>{
+      const g=svgBG.append('g').attr('transform',`translate(${x},${y}) scale(${s})`).attr('opacity',0.96);
+      g.append('ellipse').attr('cx',0).attr('cy',0).attr('rx',38).attr('ry',18).attr('fill','#fff');
+      g.append('ellipse').attr('cx',28).attr('cy',-6).attr('rx',28).attr('ry',14).attr('fill','#fff');
+      g.append('ellipse').attr('cx',-26).attr('cy',-5).attr('rx',26).attr('ry',12).attr('fill','#fff');
+      clouds.push({g,y,s,offset:x});
+    };
+    for(let i=0;i<7;i++) mkCloud(Math.random()*w, h*0.1 + Math.random()*h*0.2, .8+Math.random()*0.8);
+    if(!REDUCE_MOTION){
+      const ct=d3.timer((el)=>{ clouds.forEach(c=>{
+        const tx=(c.offset + el*(.02 + c.s*0.02))%(w+220)-110; c.g.attr('transform',`translate(${tx},${c.y}) scale(${c.s})`);
+      })}); activeTimers.push(ct);
+    }
+
+    // Hills
+    const hill=(y,amp,color)=>{
+      const p=d3.path(); p.moveTo(0,y);
+      const k=w/6; for(let i=0;i<=6;i++){ p.bezierCurveTo(i*k - k*0.5, y-amp, i*k - k*0.5, y+amp, i*k, y); }
+      p.lineTo(w,h); p.lineTo(0,h); p.closePath();
+      svgBG.append('path').attr('d',p.toString()).attr('fill',color);
+    };
+    hill(h*0.74, 36, pal.hills[0]);
+    hill(h*0.82, 44, pal.hills[1]);
+    hill(h*0.90, 56, pal.hills[2]);
+
+    // Winding path
+    const P=d3.path();
+    P.moveTo(w*0.12,h*0.86);
+    P.bezierCurveTo(w*0.24,h*0.76,w*0.42,h*0.83,w*0.50,h*0.77);
+    /* removed stray P.bezierCurveCurveTo?.(); */
+    P.bezierCurveTo(w*0.62,h*0.69,w*0.72,h*0.71,w*0.88,h*0.63);
+    P.lineTo(w,h); P.lineTo(0,h); P.closePath();
+    svgBG.append('path').attr('d',P.toString()).attr('fill',pal.path).attr('opacity',0.96);
+    svgBG.append('path').attr('d',P.toString()).attr('fill','none').attr('stroke',pal.pathStroke).attr('stroke-width',3).attr('opacity',0.4);
+
+    // Simple candy houses
+    const bakery=svgBG.append('g').attr('transform',t(w*0.42,h*0.62));
+    bakery.append('rect').attr('x',-80).attr('y',-60).attr('width',160).attr('height',92).attr('rx',18).attr('fill','#f3d1ff').attr('stroke','#c395f2');
+    const roof=d3.path(); roof.moveTo(-86,-60); roof.lineTo(86,-60);
+    roof.bezierCurveTo(80,-50,65,-40,54,-48); roof.bezierCurveTo(38,-58,22,-42,10,-48);
+    roof.bezierCurveTo(-6,-58,-22,-44,-36,-50); roof.bezierCurveTo(-58,-60,-72,-46,-86,-50); roof.closePath();
+    bakery.append('path').attr('d',roof.toString()).attr('fill',pal.frosting).attr('stroke','#d07ab7');
+    bakery.append('rect').attr('x',-16).attr('y',-10).attr('width',32).attr('height',42).attr('rx',8).attr('fill','#8bd6ff').attr('stroke','#5fb5df');
+
+    const lab=svgBG.append('g').attr('transform',t(w*0.72,h*0.58));
+    lab.append('rect').attr('x',-70).attr('y',-46).attr('width',140).attr('height',76).attr('rx',14).attr('fill',pal.lab).attr('stroke','#9cd0ef');
+    lab.append('rect').attr('x',-74).attr('y',-58).attr('width',148).attr('height',18).attr('rx',10).attr('fill','#cfe6ff').attr('stroke','#9cd0ef');
+
+    const house=svgBG.append('g').attr('transform',t(w*0.20,h*0.64));
+    house.append('rect').attr('x',-58).attr('y',-48).attr('width',116).attr('height',80).attr('rx',12).attr('fill',pal.house).attr('stroke','#e0c29a');
+    house.append('polygon').attr('points',`${-70},${-48} 0,${-88} ${70},${-48}`).attr('fill',pal.frosting).attr('stroke','#c07ea8');
+
+    // Picket fence
+    const fence=svgBG.append('g').attr('transform',t(0,h*0.92));
+    for(let x=0;x<=w;x+=22){
+      fence.append('rect').attr('x',x).attr('y',-30).attr('width',12).attr('height',30).attr('fill','#fff').attr('stroke','#d9e1ea');
+      fence.append('polygon').attr('points',`${x},-30 ${x+6},-42 ${x+12},-30`).attr('fill','#fff').attr('stroke','#d9e1ea');
+    }
+    fence.append('rect').attr('x',0).attr('y',-18).attr('width',w).attr('height',6).attr('fill','#fff').attr('stroke','#d9e1ea');
+    fence.append('rect').attr('x',0).attr('y',-6).attr('width',w).attr('height',6).attr('fill','#fff').attr('stroke','#d9e1ea');
+
+    // Sparkles
+    const sparkles=[];
+    for(let i=0;i<26;i++){
+      const sx=Math.random()*w, sy=h*0.08 + Math.random()*h*0.55;
+      const g=svgBG.append('g').attr('transform',t(sx,sy)).attr('opacity',0.8);
+      g.append('line').attr('x1',0).attr('y1',-3).attr('x2',0).attr('y2',3).attr('stroke','#fff').attr('stroke-width',1.2);
+      g.append('line').attr('x1',-3).attr('y1',0).attr('x2',3).attr('y2',0).attr('stroke','#fff').attr('stroke-width',1.2);
+      sparkles.push(g);
+    }
+    if(!REDUCE_MOTION){
+      const st=d3.timer((tt)=> sparkles.forEach((g,i)=> g.attr('opacity', 0.45 + 0.55*Math.sin((tt/650)+(i*0.5)))));
+      activeTimers.push(st);
+    }
+
+    // Soft vignette
+    const vg=defs.append('radialGradient').attr('id','cakeVign');
+    vg.append('stop').attr('offset','60%').attr('stop-color','#000').attr('stop-opacity',0);
+    vg.append('stop').attr('offset','100%').attr('stop-color','#000').attr('stop-opacity',0.18);
+    svgBG.append('rect').attr('width',w).attr('height',h).attr('fill','url(#cakeVign)');
+  }
+
+  function drawWorld(){
+    const theme = TOPIC_THEMES[currentTopic] || TOPIC_THEMES.All;
+    worldCakeLand(theme);
+  }
+
+  /*** Topic chips ***/
+  function renderTopicChips(){
+    topicsRow.innerHTML='';
+    topics.forEach(tpc=>{
+      const el=document.createElement('span');
+      el.className='chip'+(tpc===currentTopic?' active':'');
+
+      el.textContent=tpc; el.tabIndex=0; el.setAttribute('role','button');
+      el.onclick=()=> switchTopic(tpc);
+      el.onkeydown=(e)=>{ if(e.key==='Enter'||e.key===' ') {e.preventDefault(); switchTopic(tpc);} };
+      topicsRow.appendChild(el);
+    });
+    const dl=document.getElementById('topicList'); dl.innerHTML='';
+    topics.filter(t=>t!=="All").forEach(t=>{
+      const o=document.createElement('option'); o.value=t; dl.appendChild(o);
+    });
+  }
+  function switchTopic(tpc){ currentTopic=tpc; renderTopicChips(); drawWorld(); render(); }
+
+  /*** Bubbles ***/
+  const nodeStroke='var(--nodeStroke)'; const nodeFill='var(--node)'; const nodeDoneFill='var(--nodeDone)';
+  const diffRadius = { Easy: 26, Medium: 32, Hard: 38, Unknown: 30 };
+  const radiusFor = d => (d.done ? Math.max(14, Math.round((diffRadius[d.diff]||30)*0.72)) : (diffRadius[d.diff]||30));
+  const sizeXY = ()=>({w:innerWidth,h:innerHeight});
+
+  let sim, gNodes;
+  function pack(items){ return items.map(d=>({...d,x:Math.random()*innerWidth,y:Math.random()*innerHeight,r:radiusFor(d)})); }
+  function currentItems(){ return data.filter(d=> currentTopic==='All' ? true : d.topic===currentTopic); }
+  function truncate(s,n){ return s.length>n? s.slice(0,n-1)+'…' : s; }
+
+  function floatForce(strength=0.08, k=0.002){
+    let nodes=[]; function force(alpha){ if(REDUCE_MOTION) return;
+      const tnow=performance.now(); for(const d of nodes){
+        d.vx += Math.sin((d.x + tnow)*k)*strength*alpha;
+        d.vy += Math.cos((d.y - tnow)*k)*strength*alpha;
+      } }
+    force.initialize=_=>nodes=_; return force;
+  }
+
+  function render(){
+    const items=currentItems();
+    emptyHint.style.display=items.length?'none':'block';
+
+    const {w,h}=sizeXY();
+    const doneCount=items.filter(d=>d.done).length;
+    const pct=items.length? Math.round((doneCount/items.length)*100):0;
+    document.getElementById('ringProg').setAttribute('stroke-dasharray', `${pct} ${100-pct}`);
+    document.getElementById('statText').textContent = `${doneCount}/${items.length} done • ${currentTopic}`;
+
+    svgFG.attr('width',w).attr('height',h);
+    const simData=pack(items);
+
+    svgFG.selectAll('.node').remove();
+    gNodes = svgFG.selectAll('.node').data(simData,d=>d.id).enter().append('g').attr('class','node');
+
+    const circles = gNodes.append('circle')
+      .attr('r',0)
+      .attr('fill',d=> d.done ? nodeDoneFill : nodeFill)
+      .attr('stroke',nodeStroke).attr('stroke-width',2)
+      .style('cursor','pointer').attr('role','link').attr('tabindex',0)
+      .on('click',(e,d)=> window.open(d.link,'_blank','noopener'))
+      .on('keydown',(e,d)=>{ if(e.key==='Enter' || e.key===' '){ e.preventDefault(); window.open(d.link,'_blank','noopener'); }})
+      .on('dblclick', function(e,d){
+        d3.select(this).transition().duration(140).attr('r',radiusFor(d)*1.15)
+          .transition().duration(180).attr('r',radiusFor(d)*0.85)
+          .on('end',()=> toggleDone(d.id));
+      })
+      .on('mouseover',(e,d)=>{ showTip(d); positionTip(e); })
+      .on('mousemove',(e)=> positionTip(e))
+      .on('mouseleave', hideTip);
+
+    circles.transition().duration(500).ease(d3.easeCubicOut).attr('r',d=>d.r);
+
+    gNodes.append('text').attr('class',d=>'label'+(d.done?' muted':'' )).attr('dy',d=>d.r+12).text(d=>truncate(d.title,36));
+
+    const drag = d3.drag()
+      .on('start',(event,d)=>{ if(!event.active) sim.alphaTarget(0.2).restart(); d.fx=d.x; d.fy=d.y; })
+      .on('drag',(event,d)=>{ d.fx=event.x; d.fy=event.y; })
+      .on('end',(event,d)=>{ d.fx=null; d.fy=null; sim.alphaTarget(0); });
+    gNodes.call(drag);
+
+    sim?.stop();
+    sim = d3.forceSimulation(simData)
+      .force('charge', d3.forceManyBody().strength(-80))
+      .force('center', d3.forceCenter(w/2,h/2))
+      .force('collision', d3.forceCollide().radius(d=>d.r+6))
+      .force('float', REDUCE_MOTION? null : floatForce(0.08,0.002))
+      .on('tick', ()=> gNodes.attr('transform', d=> t(d.x,d.y)) );
+  }
+
+  /*** Tooltip (ARIA-friendly) ***/
+  function showTip(d){
+    tooltip.style.opacity=1; tooltip.style.transform='translateY(0)'; tooltip.setAttribute('aria-hidden','false');
+    tooltip.textContent = `${d.title} • ${d.diff||'Unknown'} • ${d.topic} • ${d.done?'Done':'Not Done'}`;
+  }
+  function positionTip(e){
+    const m=d3.pointer(e, document.body); const pad=14;
+    let x=m[0]+16, y=m[1]+16; const rect=tooltip.getBoundingClientRect();
+    if(x+rect.width+pad>innerWidth) x=innerWidth-rect.width-pad;
+    if(y+rect.height+pad>innerHeight) y=innerHeight-rect.height-pad;
+    tooltip.style.left=x+'px'; tooltip.style.top=y+'px';
+  }
+  function hideTip(){ tooltip.style.opacity=0; tooltip.style.transform='translateY(-6px)'; tooltip.setAttribute('aria-hidden','true'); }
+
+  function toggleDone(id){
+    const i=data.findIndex(d=>d.id===id); if(i<0) return;
+    const was=data[i].done; data[i].done=!data[i].done; saveData(data);
+    if(!was && data[i].done) confettiBurst(); render();
+  }
+  function surpriseMe(){
+    const inTopic=currentItems(); const pool=inTopic.filter(d=>!d.done);
+    const universe=data.filter(d=>!d.done);
+    const candidates = pool.length? pool : (universe.length?universe:(inTopic.length?inTopic:data));
+    if(!candidates.length) return; const pick=candidates[(Math.random()*candidates.length)|0];
+    window.open(pick.link,'_blank','noopener');
+  }
+  function recenter(){ sim?.alpha(1).restart(); }
+
+  /*** Import/Export ***/
+  const modal=document.getElementById('importModal');
+  const importText=document.getElementById('importText');
+  const defaultTopic=document.getElementById('defaultTopic');
+  const defaultDiff=document.getElementById('defaultDiff');
+  const openModal=()=>{ modal.classList.add('open'); modal.setAttribute('aria-hidden','false'); importText.focus(); };
+  const closeModal=()=>{ modal.classList.remove('open'); modal.setAttribute('aria-hidden','true'); };
+  class URLGuess{ constructor(url){ this.url=url; } get title(){ try{
+    const u=new URL(this.url); const slug=u.pathname.split('/').filter(Boolean).pop()||u.hostname;
+    return decodeURIComponent(slug.replace(/[-_]/g,' ')).replace(/\b\w/g,m=>m.toUpperCase());
+  }catch(e){ return this.url; } } }
+  function parseLine(line,fTopic,fDiff){
+    const parts=line.split(';').map(s=>s.trim()).filter(Boolean); if(!parts.length) return null;
+    const topicDefault = fTopic || (currentTopic !== 'All' ? currentTopic : 'OS'); // use current world if not All
+    if(parts.length===1){ const url=parts[0];
+      return {id:uid(), title:new URLGuess(url).title, link:url, topic:topicDefault, diff:fDiff||'Unknown', done:false};
+    }else if(parts.length===2){ let [url,topic]=parts;
+      return {id:uid(), title:new URLGuess(url).title, link:url, topic:topic||topicDefault, diff:fDiff||'Unknown', done:false};
+    }else{ let [title,url,topic,diff]=parts;
+      return {id:uid(), title:title||new URLGuess(url).title, link:url, topic:topic||topicDefault, diff:diff||fDiff||'Unknown', done:false};
+    }
+  }
+  function addImported(){
+    const lines=importText.value.split('\n').map(s=>s.trim()).filter(Boolean);
+    const fTopic=(defaultTopic.value||'').trim()||null; const fDiff=defaultDiff.value||null;
+    const existingLinks=new Set(data.map(d=>d.link)); const toAdd=[];
+    for(const line of lines){ const p=parseLine(line,fTopic,fDiff); if(!p) continue;
+      if(!existingLinks.has(p.link)){ toAdd.push(p); existingLinks.add(p.link); } }
+    if(toAdd.length){ data=[...data,...toAdd]; saveData(data); topics=Array.from(new Set(["All", ...CANON_TOPICS, ...data.map(d=>d.topic)])); renderTopicChips(); drawWorld(); render(); }
+    closeModal(); importText.value=''; defaultTopic.value=''; defaultDiff.value='';
+  }
+  function exportJSON(){
+    const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+    const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='cakeWorlds_export.json';
+    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  }
+
+  /*** Confetti (respect reduced motion) ***/
+  function confettiBurst(){
+    if(REDUCE_MOTION) return;
+    for(let i=0;i<40;i++){
+      const piece=document.createElement('i');
+      piece.style.left=Math.random()*100+'vw';
+      piece.style.background=`hsl(${Math.random()*360},80%,60%)`;
+      piece.style.animationDelay=(Math.random()*0.3)+'s';
+      piece.style.transform=`rotate(${(Math.random()*360)|0}deg)`;
+      confettiRoot.appendChild(piece);
+      setTimeout(()=>piece.remove(),1400);
+    }
+  }
+
+  /*** Resize + controls ***/
+  function onResize(){
+    const {w,h}=size(); svgBG.attr('width',w).attr('height',h); svgFG.attr('width',w).attr('height',h);
+    drawWorld(); sim?.force('center', d3.forceCenter(w/2,h/2)); recenter();
+  }
+  let rAF; addEventListener('resize', ()=>{ cancelAnimationFrame(rAF); rAF=requestAnimationFrame(onResize); });
+
+  addEventListener('keydown',(e)=>{
+    if(e.target && ['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)) return;
+    if(e.key==='s'||e.key==='S'){ e.preventDefault(); surpriseMe(); }
+    else if(e.key==='r'||e.key==='R'){ e.preventDefault(); recenter(); }
+    else if(e.key==='a'||e.key==='A'){ e.preventDefault(); openModal(); }
+  });
+
+  document.getElementById('surpriseBtn').onclick=surpriseMe;
+  document.getElementById('recenterBtn').onclick=recenter;
+  document.getElementById('exportBtn').onclick=exportJSON;
+  document.getElementById('addBtn').onclick=openModal;
+  document.getElementById('cancelImport').onclick=closeModal;
+  document.getElementById('confirmImport').onclick=addImported;
+  document.getElementById('importModal').addEventListener('click',(e)=>{ if(e.target.id==='importModal') closeModal(); });
+
+  /*** Init ***/
+  function initTopicList(){ topics=Array.from(new Set(["All", ...CANON_TOPICS, ...data.map(d=>d.topic)])); }
+  initTopicList(); renderTopicChips(); onResize(); render();
+  switchTopic(currentTopic);
+})();
+</script>
+
+<noscript>
+  <div style="position:fixed;inset:0;display:grid;place-items:center;color:#000;background:#fff">
+    <div>⚠ JavaScript is required to run Cake Worlds.</div>
+  </div>
+</noscript>
+</body>
+</html>
