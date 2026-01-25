@@ -1,7 +1,7 @@
 # Gamify-CS-Fundamentals
-# 🍰 Cake Worlds — README (Short)
+# 🍰 Cs Worlds — README (Short)
 
-**Cake Worlds** is a fun, single-file D3.js app that turns CS study topics into floating bubble “worlds.” Each world (OS, DBMS, CN, etc.) has a cute cake-themed background and progress tracking.
+**Cs Worlds** is a fun, single-file D3.js app that turns CS study topics into floating bubble “worlds.” Each world (OS, DBMS, CN, etc.) has a cute cake-themed background and progress tracking.
 
 ---
 
